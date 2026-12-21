@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b1026">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Mosquito Hunter by Scirelix</title>
+<meta name="claude:search" content="Mosquito Hunter is a tap game for phones and browsers. Mosquitoes fly toward a sleeping person at night and you tap only the species named in the survey, such as Aedes, Anopheles or Culex, while sparing harmless midges and dragonflies. It has a dark night-room look, levels that get faster, score combos and short science facts between levels. Also called a mosquito identification arcade game.">
+<style>
+:root{--bg:#0b1026;--card:#141a3a;--ink:#eef1ff;--mute:#9aa4d6;--acc:#ffb703;--bad:#ff5d73;--ok:#5be3a0}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas#c{position:fixed;inset:0;display:block}
+#hud{position:fixed;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;pointer-events:none;font-weight:600}
+#hud .chip{background:rgba(20,26,58,.82);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:6px 12px;font-size:14px;white-space:nowrap}
+#target{color:var(--acc);flex:1 1 auto;min-width:0;display:flex;justify-content:center;gap:12px;border-radius:16px!important;padding:4px 10px!important}#target:empty{visibility:hidden}#target .ti{display:flex;flex-direction:column;align-items:center;font-size:11px;line-height:1.1}#target canvas{width:56px;height:30px}
+#hearts{color:var(--bad);letter-spacing:2px}
+#prog{position:fixed;left:12px;right:12px;top:74px;height:5px;border-radius:3px;background:rgba(255,255,255,.12);pointer-events:none}
+#prog i{display:block;height:100%;width:0;border-radius:3px;background:var(--ok);transition:width .2s}
+#ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(5,8,22,.78);overflow:auto;touch-action:pan-y}
+#ov.hide{display:none}
+.card{background:var(--card);border:1px solid rgba(255,255,255,.14);border-radius:18px;max-width:560px;width:100%;padding:20px;max-height:100%;overflow:auto}
+h1{margin:0 0 4px;font-size:28px}
+h2{margin:0 0 8px;font-size:21px}
+p{margin:8px 0;line-height:1.45;color:var(--mute);font-size:15px}
+.brand{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px 18px;margin:6px 6px 0 0;cursor:pointer;background:var(--acc);color:#1b1500}
+button.alt{background:#27306a;color:var(--ink)}
+.guide{display:grid;grid-template-columns:1fr;gap:10px;margin-top:10px}
+.sp{display:flex;gap:12px;align-items:center;background:#0f1430;border-radius:12px;padding:8px}
+.sp canvas{flex:0 0 120px;width:120px;height:70px;background:#0b1026;border-radius:8px}
+.sp b{display:block;font-size:14px}
+.sp span{font-size:13px;color:var(--mute);line-height:1.35}
+.big{font-size:34px;font-weight:800;color:var(--acc)}
+.fact{border-left:3px solid var(--ok);padding-left:10px}
+.intro canvas{width:100%;max-width:340px;height:auto;display:block;margin:6px auto;background:#0b1026;border-radius:10px}.plain{color:var(--acc);font-size:13px;font-weight:600}.vs{font-size:13px}
+#pausebtn{position:fixed;right:12px;bottom:12px;display:none;z-index:5;padding:10px 14px;margin:0;background:rgba(39,48,106,.92);color:var(--ink);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div class="chip" id="lv">Level 1</div>
+  <div class="chip" id="target"></div>
+  <div class="chip"><span id="hearts">♥♥♥</span> <span id="sc">0</span></div>
+</div>
+<div id="prog"><i id="pb"></i></div>
+<button id="pausebtn">Pause and guide</button>
+<div id="ov"></div>
+
+<script>
+(function(){
+"use strict";
+var cv=document.getElementById('c'),c=cv.getContext('2d');
+var ov=document.getElementById('ov'),W=0,H=0,dpr=1;
+function resize(){dpr=Math.min(window.devicePixelRatio||1,2);W=window.innerWidth;H=window.innerHeight;cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px';c.setTransform(dpr,0,0,dpr,0,0);makeStars();}
+var stars=[];function makeStars(){stars=[];for(var i=0;i<60;i++)stars.push([Math.random()*W,Math.random()*H*0.7,Math.random()*1.4+.3]);}
+
+var SP={
+  aedes:{name:'Aedes aegypti',short:'Aedes',plain:'Day-biting dengue mosquito',day:true,act:'Active by day. Bites most in the early morning and late afternoon.',cue:'white leg bands',vs:'Culex and Anopheles have no white leg bands.',mosq:true,r:44,sc:1.65,spd:1,
+    trait:'Black with white bands on the legs and a lyre mark on the back. Bites in daylight. Breeds in clean water in pots and tyres.',
+    fact:'Aedes aegypti spreads dengue, chikungunya and Zika. It lays eggs in clean water held in pots, coolers and old tyres. Emptying such containers weekly breaks its life cycle.'},
+  anopheles:{name:'Anopheles stephensi',short:'Anopheles',plain:'Night-biting malaria mosquito',day:false,act:'Active from dusk to dawn. Bites mostly at night, often indoors.',cue:'spotted wings, long palps',vs:'Culex has short palps and plain wings.',mosq:true,r:44,sc:1.65,spd:.92,
+    trait:'Pale brown with spotted wings. The palps are as long as the proboscis. Rests with the abdomen tilted up. Bites at night.',
+    fact:'Anopheles stephensi is an urban malaria vector in India. It breeds in overhead tanks, wells and cisterns. Covering water storage is a simple control step.'},
+  culex:{name:'Culex quinquefasciatus',short:'Culex',plain:'Night-biting filariasis mosquito',day:false,act:'Active from dusk to dawn. Bites mostly at night.',cue:'plain body, short palps',vs:'Aedes has white leg bands. Anopheles has spotted wings.',mosq:true,r:44,sc:1.65,spd:.86,
+    trait:'Plain brown with no bands or spots. Short palps. Rests with the body parallel to the surface. Breeds in dirty water and drains.',
+    fact:'Culex quinquefasciatus breeds in polluted water such as blocked drains. It is a vector of lymphatic filariasis and bites mostly at night.'},
+  midge:{name:'Midge',short:'Midge',plain:'Harmless non-biting fly',cue:'no biting mouthparts',vs:'',mosq:false,r:34,sc:1.25,spd:.7,
+    trait:'Does not bite. No long proboscis. Males have feathery antennae. Often mistaken for mosquitoes.',
+    fact:'Non-biting midges look like mosquitoes but have no piercing proboscis. They are an important food for fish and birds.'},
+  dragonfly:{name:'Dragonfly',short:'Dragonfly',plain:'Mosquito predator',cue:'large, four wings',vs:'',mosq:false,r:52,sc:2.2,spd:2.2,
+    trait:'Large, with four wings. Adults eat mosquitoes. The larvae live in water and eat mosquito larvae.',
+    fact:'Dragonflies are natural mosquito predators. Protecting them helps biological control.'}
+};
+
+function drawSp(g,k,t,sc){
+  g.save();g.scale(sc,sc);g.lineCap='round';
+  var fl=Math.sin(t*55),sd,i;
+  if(k==='dragonfly'){
+    g.fillStyle='rgba(200,230,255,.55)';
+    [[-1,5],[-1,-3],[1,5],[1,-3]].forEach(function(w){g.save();g.translate(w[1],0);g.rotate(w[0]*(1.25+fl*.12));g.beginPath();g.ellipse(8,0,11,2.6,0,0,7);g.fill();g.restore();});
+    g.fillStyle='#2a8fbd';g.beginPath();g.ellipse(-8,0,17,2.2,0,0,7);g.fill();
+    g.beginPath();g.ellipse(6,0,6,3.6,0,0,7);g.fill();
+    g.fillStyle='#1f6f95';g.beginPath();g.arc(13,0,3.4,0,7);g.fill();
+    g.restore();return;
+  }
+  if(k==='midge'){
+    g.fillStyle='rgba(215,235,255,.5)';
+    for(sd=-1;sd<=1;sd+=2){g.save();g.translate(1,sd*1.5);g.rotate(-sd*(.55+.25*fl));g.beginPath();g.ellipse(-6,0,8,2.2,0,0,7);g.fill();g.restore();}
+    g.fillStyle='#9fcf8a';g.beginPath();g.ellipse(-4,0,7,2,0,0,7);g.fill();
+    g.beginPath();g.ellipse(3,0,3.6,2.8,0,0,7);g.fill();
+    g.fillStyle='#7aa86a';g.beginPath();g.arc(7,0,2,0,7);g.fill();
+    g.strokeStyle='#cfe8c4';g.lineWidth=.7;
+    for(sd=-1;sd<=1;sd+=2){g.beginPath();g.moveTo(8,sd*1);g.lineTo(11,sd*3.4);g.stroke();for(i=0;i<3;i++){g.beginPath();g.moveTo(8.8+i,sd*(1.6+i*.6));g.lineTo(10.4+i,sd*(3.4+i*.2));g.stroke();}}
+    g.restore();return;
+  }
+  var dark=k==='aedes'?'#1b1b1b':(k==='anopheles'?'#8b7757':'#7a5a3a');
+  var leg=k==='aedes'?'#101010':(k==='anopheles'?'#6e5c40':'#5e4529');
+  g.strokeStyle=leg;g.lineWidth=1.05;
+  var ext=k==='anopheles'?1.12:1;
+  for(i=-1;i<=1;i++){for(sd=-1;sd<=1;sd+=2){
+    var p0=[i*3+1,sd*1],p1=[i*3-3,sd*8*ext],p2=[i*3-9,sd*15*ext];
+    g.strokeStyle=leg;g.beginPath();g.moveTo(p0[0],p0[1]);g.lineTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1]);g.stroke();
+    if(k==='aedes'){g.strokeStyle='#fff';g.lineWidth=1.7;
+      [[.45,.62],[.82,.97]].forEach(function(b){g.beginPath();g.moveTo(p1[0]+(p2[0]-p1[0])*b[0],p1[1]+(p2[1]-p1[1])*b[0]);g.lineTo(p1[0]+(p2[0]-p1[0])*b[1],p1[1]+(p2[1]-p1[1])*b[1]);g.stroke();});
+      g.lineWidth=1.05;}
+  }}
+  g.fillStyle='rgba(215,230,255,.5)';
+  for(sd=-1;sd<=1;sd+=2){g.save();g.translate(2,sd*2);g.rotate(-sd*(.5+.28*fl));g.beginPath();g.ellipse(-9,0,12,2.8,0,0,7);g.fill();
+    if(k==='anopheles'){g.fillStyle='rgba(40,28,18,.85)';[[-5,0],[-9,.7],[-13,-.6],[-16,.5]].forEach(function(d){g.beginPath();g.arc(d[0],d[1],1.1,0,7);g.fill();});g.fillStyle='rgba(215,230,255,.5)';}
+    g.restore();}
+  g.save();g.translate(-4,0);if(k==='anopheles')g.rotate(-.38);
+  g.fillStyle=dark;g.beginPath();g.ellipse(-7,0,k==='culex'?8:9,k==='culex'?3.5:3,0,0,7);g.fill();
+  if(k==='aedes'){g.fillStyle='#f4f4f4';[-3,-7,-11].forEach(function(x){g.fillRect(x,-2.5,1.7,5);});}
+  g.restore();
+  g.fillStyle=dark;g.beginPath();g.ellipse(3,0,5,3.6,0,0,7);g.fill();
+  if(k==='aedes'){g.strokeStyle='#fff';g.lineWidth=.9;g.beginPath();g.moveTo(5,-1.7);g.quadraticCurveTo(1.5,-.7,5,-.1);g.moveTo(5,1.7);g.quadraticCurveTo(1.5,.7,5,.1);g.stroke();}
+  g.fillStyle=dark;g.beginPath();g.arc(9,0,2.6,0,7);g.fill();
+  g.strokeStyle=k==='aedes'?'#111':'#4a3a26';g.lineWidth=.9;g.beginPath();g.moveTo(11,0);g.lineTo(19.5,0);g.stroke();
+  g.strokeStyle=k==='aedes'?'#ddd':'#a8946f';g.lineWidth=.8;
+  var pl=k==='anopheles'?18.6:13.4;
+  g.beginPath();g.moveTo(11,-1);g.lineTo(pl,-1.2);g.moveTo(11,1);g.lineTo(pl,1.2);g.stroke();
+  g.lineWidth=.6;g.strokeStyle=leg;g.beginPath();g.moveTo(10,-1.5);g.lineTo(14,-4.2);g.moveTo(10,1.5);g.lineTo(14,4.2);g.stroke();
+  g.restore();
+}
+
+var best=0;try{best=parseInt(localStorage.getItem('mhBest')||'0',10)||0;}catch(e){}
+function saveBest(){try{localStorage.setItem('mhBest',String(best));}catch(e){}}
+
+var AC=null;function beep(f,d,ty,v){try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();var o=AC.createOscillator(),gn=AC.createGain();o.type=ty||'square';o.frequency.value=f;gn.gain.value=v||.05;o.connect(gn);gn.connect(AC.destination);o.start();gn.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.stop(AC.currentTime+d);}catch(e){}}
+
+var s={state:'menu',lvl:1,score:0,lives:3,caught:0,goal:8,combo:0,ents:[],fx:[],txt:[],t:0,spawn:0,flash:0,cfg:null};
+
+function cfg(n){
+  var all=['aedes','anopheles','culex'],targets,w;
+  if(n===1){targets=['aedes'];w={aedes:1};}
+  else if(n===2){targets=['anopheles'];w={anopheles:.7,aedes:.3};}
+  else if(n===3){targets=['culex'];w={culex:.5,aedes:.25,anopheles:.25};}
+  else if(n===4){targets=['aedes','anopheles'];w={aedes:.35,anopheles:.35,culex:.3};}
+  else{var a=all.slice();var x=a.splice(Math.floor(Math.random()*3),1)[0];var y=a[Math.floor(Math.random()*2)];targets=[x,y];w={aedes:.34,anopheles:.33,culex:.33};}
+  return{targets:targets,w:w,goal:6+2*n,speed:58+9*n,interval:Math.max(.42,1.5-.1*n),harm:n<3?0:Math.min(.28,.1+.03*n),dragon:n>=5?.05:0};
+}
+function pick(w){var r=Math.random(),acc=0,k;for(k in w){acc+=w[k];if(r<=acc)return k;}return 'aedes';}
+
+function spawnEnt(){
+  var q=s.cfg,k,r=Math.random();
+  if(r<q.dragon)k='dragonfly';else if(r<q.dragon+q.harm)k='midge';else k=pick(q.w);
+  var e={k:k,t:0,ph:Math.random()*6.28,f:2+Math.random()*3,vx:0,vy:0,ang:0};
+  var P=SP[k];
+  if(P.mosq){
+    var side=Math.random();
+    if(side<.5){e.x=Math.random()*W;e.y=-24;}else if(side<.75){e.x=-24;e.y=Math.random()*H*.45;}else{e.x=W+24;e.y=Math.random()*H*.45;}
+    e.tx=W/2+(Math.random()-.5)*Math.min(160,W*.4);e.ty=H-92;e.sp=q.speed*P.spd*(.9+Math.random()*.25);e.wob=40+Math.random()*50;
+  }else{
+    var left=Math.random()<.5;e.dir=left?1:-1;e.x=left?-30:W+30;e.y=H*(.2+Math.random()*.4);e.sp=(k==='dragonfly'?150:44+Math.random()*20);e.wob=k==='dragonfly'?20:50;
+  }
+  s.ents.push(e);
+}
+
+function addTxt(x,y,m,col){s.txt.push({x:x,y:y,m:m,col:col,t:0});}
+function splat(x,y,col){for(var i=0;i<10;i++){var a=Math.random()*6.28,v=40+Math.random()*90;s.fx.push({x:x,y:y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t:0,col:col});}}
+
+function updateTarget(){
+  var key=s.cfg?s.cfg.targets.join():'';if(key===s.hudKey)return;s.hudKey=key;
+  var el=document.getElementById('target'),h='';
+  if(s.cfg)s.cfg.targets.forEach(function(k){h+='<div class="ti"><canvas data-t="'+k+'" width="112" height="60"></canvas>'+SP[k].short+'</div>';});
+  el.innerHTML=h;
+  var cs=el.querySelectorAll('canvas');
+  for(var i=0;i<cs.length;i++){var g=cs[i].getContext('2d'),k=cs[i].getAttribute('data-t');g.save();g.translate(56,30);g.scale(2,2);drawSp(g,k,.01,1);g.restore();}
+}
+function setHud(){
+  document.getElementById('lv').textContent='Level '+s.lvl;
+  updateTarget();
+  var h='';for(var i=0;i<3;i++)h+=i<s.lives?'♥':'♡';
+  document.getElementById('hearts').textContent=h;
+  document.getElementById('sc').textContent=s.score;
+  document.getElementById('pb').style.width=Math.min(100,100*s.caught/s.goal)+'%';
+}
+
+function startLevel(n){
+  s.lvl=n;s.cfg=cfg(n);s.goal=s.cfg.goal;s.caught=0;s.combo=0;s.ents=[];s.fx=[];s.txt=[];s.spawn=.6;s.state='intro';setHud();showIntro();
+}
+function newGame(){s.score=0;s.lives=3;startLevel(1);}
+
+function showOv(h){ov.innerHTML=h;ov.classList.remove('hide');}
+function hideOv(){ov.classList.add('hide');ov.innerHTML='';}
+
+function guideHTML(){
+  var h='<div class="guide">';
+  ['aedes','anopheles','culex','midge','dragonfly'].forEach(function(k){
+    h+='<div class="sp"><canvas data-sp="'+k+'" width="240" height="140"></canvas><div><b>'+SP[k].name+(SP[k].mosq?'':' (do not tap)')+'</b><span class="plain">'+SP[k].plain+'</span><br><span>'+SP[k].trait+'</span></div></div>';
+  });
+  return h+'</div>';
+}
+function paintGuide(){
+  var cs=ov.querySelectorAll('canvas[data-sp]');
+  for(var i=0;i<cs.length;i++){var g=cs[i].getContext('2d'),k=cs[i].getAttribute('data-sp');g.clearRect(0,0,240,140);g.save();g.translate(120,70);var z=k==='dragonfly'?2.6:(k==='midge'?5:4.2);g.scale(z/ (SP[k].sc),z/(SP[k].sc));drawSp(g,k,.01,SP[k].sc);g.restore();}
+}
+var CALL={
+  aedes:[{p:[-11,14],lx:.03,ly:.93,a:'left',t:'White bands on legs'},{p:[-11,0],lx:.97,ly:.08,a:'right',t:'White stripes on abdomen'}],
+  anopheles:[{p:[-9,7.5],lx:.03,ly:.93,a:'left',t:'Spotted wings'},{p:[17,-1.2],lx:.97,ly:.08,a:'right',t:'Long palps'}],
+  culex:[{p:[-11,0],lx:.03,ly:.08,a:'left',t:'Plain brown, no bands'},{p:[13,1],lx:.97,ly:.93,a:'right',t:'Short palps'}]
+};
+function paintIntro(two){
+  var cs=ov.querySelectorAll('canvas[data-intro]');
+  for(var i=0;i<cs.length;i++){
+    var cn=cs[i],k=cn.getAttribute('data-intro'),g=cn.getContext('2d'),w=cn.width,hh=cn.height,z=two?6.4:8.2;
+    g.clearRect(0,0,w,hh);g.save();g.translate(w/2,hh/2);g.scale(z,z);drawSp(g,k,.01,1);g.restore();
+    g.font='700 24px system-ui';g.textBaseline='middle';
+    (CALL[k]||[]).forEach(function(q){
+      var px=w/2+q.p[0]*z,py=hh/2+q.p[1]*z,tw=g.measureText(q.t).width,ex=q.lx*w+(q.a==='left'?tw+10:-(tw+10)),ey=q.ly*hh;
+      g.strokeStyle='#ffb703';g.lineWidth=3;g.beginPath();g.moveTo(px,py);g.lineTo(ex,ey);g.stroke();
+      g.fillStyle='#ffb703';g.beginPath();g.arc(px,py,6,0,7);g.fill();
+      g.fillStyle='#fff';g.textAlign=q.a;g.fillText(q.t,q.lx*w,ey);
+    });
+  }
+}
+function toggleGuide(){var b=document.getElementById('gbox');if(b.innerHTML){b.innerHTML='';}else{b.innerHTML=guideHTML();paintGuide();}}
+function showIntro(){
+  var t=s.cfg.targets,two=t.length>1;
+  var h='<div class="card intro"><div class="brand">Level '+s.lvl+' survey</div><h2>'+(two?'Your targets':'Your target')+'</h2><p>Tap only '+(two?'these species':'this species')+'. Look at the shape and the marked features first. Other mosquitoes are not part of this survey. If you leave them alone, they fly away and cost you nothing. Only your target species can bite and cost a heart.</p>';
+  t.forEach(function(k){var P=SP[k];h+='<h2 style="margin-top:12px">'+P.name+'</h2><div class="plain">'+P.plain+'</div><p class="vs"><b>When it bites:</b> '+P.act+'</p><canvas data-intro="'+k+'" width="680" height="'+(two?320:400)+'"></canvas><p class="vs"><b>Do not confuse:</b> '+P.vs+'</p>';});
+  if(s.lvl<=3)h+='<p>A green ring marks the right mosquito in the early levels. The ring fades in later levels.</p>';
+  h+='<button id="bStart">Start</button><button id="bGd" class="alt">Field guide</button><div id="gbox"></div></div>';
+  showOv(h);paintIntro(two);
+  document.getElementById('bStart').onclick=function(){hideOv();s.state='play';s.spawn=.6;};
+  document.getElementById('bGd').onclick=toggleGuide;
+}
+function pauseGame(){
+  if(s.state!=='play')return;
+  s.state='paused';
+  showOv('<div class="card"><div class="brand">Paused</div><h2>Field guide</h2><button id="bRes">Resume</button><button id="bQ" class="alt">Quit to menu</button>'+guideHTML()+'</div>');
+  paintGuide();
+  document.getElementById('bRes').onclick=function(){hideOv();s.state='play';};
+  document.getElementById('bQ').onclick=function(){s.cfg=null;s.hudKey='';s.ents=[];setHud();menu();};
+}
+document.getElementById('pausebtn').addEventListener('click',pauseGame);
+document.addEventListener('visibilitychange',function(){if(document.hidden)pauseGame();});
+function menu(){
+  s.state='menu';
+  showOv('<div class="card"><div class="brand">A Scirelix game</div><h1>Mosquito Hunter</h1>'+
+  '<p>A sleeper is in bed and mosquitoes are coming. Tap only the species named at the top. If a target mosquito reaches the sleeper, you lose a heart. Other mosquitoes fly away if you leave them. Tapping them or a harmless insect costs points.</p>'+
+  '<p>Only female mosquitoes bite, and they need blood to develop their eggs.</p>'+
+  (best?'<p>Best score: <b style="color:#ffb703">'+best+'</b></p>':'')+
+  '<button id="bPlay">Play</button><button id="bGuide" class="alt">Field guide</button><div id="gbox"></div></div>');
+  document.getElementById('bPlay').onclick=newGame;
+  document.getElementById('bGuide').onclick=function(){var b=document.getElementById('gbox');if(b.innerHTML){b.innerHTML='';}else{b.innerHTML=guideHTML();paintGuide();}};
+}
+function levelDone(){
+  s.state='between';
+  var tk=s.cfg.targets[Math.floor(Math.random()*s.cfg.targets.length)];
+  showOv('<div class="card"><div class="brand">Survey complete</div><h2>Level '+s.lvl+' cleared</h2><p>Score: <b style="color:#ffb703">'+s.score+'</b></p><p class="fact">'+SP[tk].fact+'</p><button id="bNext">Next level</button></div>');
+  document.getElementById('bNext').onclick=function(){startLevel(s.lvl+1);};
+}
+function gameOver(){
+  s.state='over';var nb=s.score>best;if(nb){best=s.score;saveBest();}
+  showOv('<div class="card"><div class="brand">The night is over</div><h2>Too many bites</h2><p>Level reached: <b style="color:#ffb703">'+s.lvl+'</b></p><div class="big">'+s.score+'</div>'+(nb?'<p style="color:#5be3a0">New best score</p>':'<p>Best: '+best+'</p>')+
+  '<p>Tip: check the field guide and learn the leg bands, the spotted wings and the long palps.</p><button id="bAgain">Play again</button><button id="bG" class="alt">Field guide</button><button id="bM" class="alt">Menu</button><div id="gbox"></div></div>');
+  document.getElementById('bAgain').onclick=newGame;
+  document.getElementById('bM').onclick=menu;
+  document.getElementById('bG').onclick=function(){var b=document.getElementById('gbox');if(b.innerHTML){b.innerHTML='';}else{b.innerHTML=guideHTML();paintGuide();}};
+}
+
+cv.addEventListener('pointerdown',function(ev){
+  if(s.state!=='play')return;
+  var x=ev.clientX,y=ev.clientY,bi=-1,bd=1e9,i;
+  for(i=0;i<s.ents.length;i++){var e=s.ents[i],P=SP[e.k],d=Math.hypot(e.x-x,e.y-y);if(d<P.r&&d<bd){bd=d;bi=i;}}
+  if(bi<0){return;}
+  var t=s.ents[bi],T=SP[t.k];s.ents.splice(bi,1);
+  if(T.mosq&&s.cfg.targets.indexOf(t.k)>=0){
+    s.combo++;var pts=10+2*Math.min(s.combo,10);s.score+=pts;s.caught++;
+    splat(t.x,t.y,'#5be3a0');addTxt(t.x,t.y,'+'+pts+(s.combo>2?' x'+s.combo:''),'#5be3a0');beep(520+Math.min(s.combo,8)*40,.08);
+    setHud();if(s.caught>=s.goal){setTimeout(function(){if(s.state==='clearing')levelDone();},350);s.state='clearing';}
+  }else if(T.mosq){
+    s.score=Math.max(0,s.score-5);s.combo=0;splat(t.x,t.y,'#ffb703');addTxt(t.x,t.y,'That was '+T.short+'  -5\nIt has '+T.cue,'#ffb703');beep(200,.12,'sawtooth');setHud();
+  }else{
+    s.score=Math.max(0,s.score-10);s.combo=0;splat(t.x,t.y,'#ff5d73');addTxt(t.x,t.y,(t.k==='dragonfly'?'Predator! -10':'Harmless midge -10'),'#ff5d73');beep(140,.18,'sawtooth');setHud();
+  }
+});
+
+function update(dt){
+  var i,e;
+  s.t+=dt;
+  if(s.state==='play'){
+    s.spawn-=dt;
+    if(s.spawn<=0){spawnEnt();s.spawn=s.cfg.interval*(.7+Math.random()*.6);}
+  }
+  if(s.state==='play'||s.state==='clearing'){
+    for(i=s.ents.length-1;i>=0;i--){
+      e=s.ents[i];e.t+=dt;var P=SP[e.k];
+      if(P.mosq){
+        var dx=e.tx-e.x,dy=e.ty-e.y,d=Math.hypot(dx,dy);
+        if(d<18&&(e.leave||s.cfg.targets.indexOf(e.k)<0)){
+          if(e.leave){s.ents.splice(i,1);continue;}
+          e.leave=true;e.tx=Math.random()<.5?-90:W+90;e.ty=-70;dx=e.tx-e.x;dy=e.ty-e.y;d=Math.hypot(dx,dy);
+        }
+        if(d<18){
+          s.ents.splice(i,1);
+          if(s.state==='play'){s.lives--;s.combo=0;s.flash=.35;beep(110,.25,'sawtooth',.08);addTxt(e.tx,e.ty-20,'Bite!','#ff5d73');setHud();if(s.lives<=0){gameOver();}}
+          continue;
+        }
+        var ux=dx/d,uy=dy/d,px=-uy,py=ux,w=Math.cos(e.t*e.f+e.ph)*e.wob;
+        e.vx=ux*e.sp+px*w;e.vy=uy*e.sp+py*w;
+      }else{
+        e.vx=e.dir*e.sp;e.vy=Math.sin(e.t*e.f+e.ph)*e.wob;
+        if(e.x<-60||e.x>W+60){s.ents.splice(i,1);continue;}
+      }
+      e.x+=e.vx*dt;e.y+=e.vy*dt;e.ang=Math.atan2(e.vy,e.vx);
+    }
+  }
+  for(i=s.fx.length-1;i>=0;i--){var f=s.fx[i];f.t+=dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=120*dt;if(f.t>.5)s.fx.splice(i,1);}
+  for(i=s.txt.length-1;i>=0;i--){var tx=s.txt[i];tx.t+=dt;tx.y-=30*dt;if(tx.t>.9)s.txt.splice(i,1);}
+  if(s.flash>0)s.flash-=dt;
+}
+
+var pbtn=document.getElementById('pausebtn');
+function render(){
+  var g=c,i;
+  var vis=(s.state==='play')?'block':'none';if(pbtn.style.display!==vis)pbtn.style.display=vis;
+  var day=!!(s.cfg&&SP[s.cfg.targets[0]].day);
+  var gr=g.createLinearGradient(0,0,0,H);
+  if(day){gr.addColorStop(0,'#5fb4ee');gr.addColorStop(1,'#d6f0ff');}else{gr.addColorStop(0,'#0b1026');gr.addColorStop(1,'#1a2150');}
+  g.fillStyle=gr;g.fillRect(0,0,W,H);
+  if(day){
+    g.fillStyle='#ffd84d';g.beginPath();g.arc(W*.82,H*.16,26,0,7);g.fill();
+    g.fillStyle='rgba(255,216,77,.25)';g.beginPath();g.arc(W*.82,H*.16,40,0,7);g.fill();
+    g.fillStyle='rgba(255,255,255,.85)';
+    [[.2,.2,1],[.5,.34,.8],[.7,.5,1.1]].forEach(function(cl,ci){var cx=((cl[0]*W+s.t*(8+ci*3))%(W+160))-80,cy=cl[1]*H*.6,k=cl[2]*28;g.beginPath();g.ellipse(cx,cy,k*1.6,k*.6,0,0,7);g.ellipse(cx-k*.7,cy+4,k,k*.5,0,0,7);g.ellipse(cx+k*.8,cy+3,k*1.1,k*.5,0,0,7);g.fill();});
+  }else{
+    g.fillStyle='rgba(255,255,255,.7)';for(i=0;i<stars.length;i++){g.beginPath();g.arc(stars[i][0],stars[i][1],stars[i][2],0,7);g.fill();}
+    g.fillStyle='#f2efd8';g.beginPath();g.arc(W*.82,H*.16,22,0,7);g.fill();g.fillStyle='#0f1634';g.beginPath();g.arc(W*.82+8,H*.16-4,20,0,7);g.fill();
+  }
+  // bed and sleeper
+  g.fillStyle=day?'#4f8f5a':'#2b3270';g.fillRect(0,H-62,W,62);
+  g.fillStyle=day?'#f0a04b':'#3d4aa0';g.beginPath();g.ellipse(W/2,H-46,Math.min(W*.46,260),34,0,0,7);g.fill();
+  g.fillStyle='#e8b894';g.beginPath();g.ellipse(W/2,H-76,46,13,0,0,7);g.fill();
+  g.fillStyle='#e8b894';g.beginPath();g.arc(W/2-Math.min(W*.38,200),H-52,20,0,7);g.fill();
+  g.fillStyle='#5b3b2a';g.beginPath();g.arc(W/2-Math.min(W*.38,200)-4,H-58,19,3.3,6.1);g.fill();
+  g.fillStyle=day?'rgba(40,60,90,.6)':'rgba(255,255,255,.55)';g.font='12px system-ui';g.textAlign='center';g.fillText(day?'rest':'zzz',W/2-Math.min(W*.38,200)+6,H-82);
+  for(i=0;i<s.ents.length;i++){var e=s.ents[i],P=SP[e.k];if(s.cfg&&P.mosq&&s.cfg.targets.indexOf(e.k)>=0&&s.lvl<=3&&(s.state==='play'||s.state==='clearing')){g.save();g.globalAlpha=(s.lvl<=2?.85:.4)*(.6+.4*Math.sin(s.t*6));g.strokeStyle='#5be3a0';g.lineWidth=2.5;g.beginPath();g.arc(e.x,e.y,P.r*.8,0,7);g.stroke();g.restore();}g.save();g.translate(e.x,e.y);
+    var flip=Math.cos(e.ang)<0;g.rotate(e.ang);if(flip){g.scale(1,-1);}
+    drawSp(g,e.k,e.t,P.sc);g.restore();}
+  for(i=0;i<s.fx.length;i++){var f=s.fx[i];g.globalAlpha=Math.max(0,1-f.t/.5);g.fillStyle=f.col;g.beginPath();g.arc(f.x,f.y,3,0,7);g.fill();}
+  g.globalAlpha=1;
+  g.font='700 15px system-ui';g.textAlign='center';
+  for(i=0;i<s.txt.length;i++){var t=s.txt[i];g.globalAlpha=Math.max(0,1-t.t/.9);g.fillStyle=t.col;var ls=t.m.split('\n'),tx0=Math.min(W-110,Math.max(110,t.x));for(var j=0;j<ls.length;j++)g.fillText(ls[j],tx0,t.y+j*17);}
+  g.globalAlpha=1;
+  if(s.flash>0){g.fillStyle='rgba(255,60,80,'+(s.flash*.8)+')';g.fillRect(0,0,W,H);}
+}
+
+var last=0;
+function loop(ts){var dt=Math.min(.05,(ts-last)/1000||0);last=ts;update(dt);render();requestAnimationFrame(loop);}
+window.addEventListener('resize',resize);
+resize();setHud();menu();requestAnimationFrame(loop);
+})();
+</script>
+<script>try{if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0)navigator.serviceWorker.register("sw.js");}catch(e){}</script>
+</body>
+</html>
